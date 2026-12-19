@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="utf-8">
+<title>Fondly Spin & Win</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff6ec;--card:#fff;--tx:#231f20;--mut:#6f6468;--pr:#592a83;--pr2:#4b8f2e;--bd:#ecd9c6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Noto Sans Malayalam",sans-serif;line-height:1.5}
+.w{max-width:520px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:18px;margin-bottom:14px}
+h1,h2,button{font-family:Fredoka,system-ui,"Noto Sans Malayalam",sans-serif}.logo{display:block;margin:0 auto;height:84px}
+body{background:linear-gradient(#592a83 0,#592a83 0) no-repeat,var(--bg);background-size:100% 6px,auto}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:0 0 10px}
+.m{color:var(--mut);font-size:13px}
+input,textarea{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:16px;margin:6px 0}
+label{font-size:13px;color:var(--mut)}
+button{background:var(--pr);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:600;cursor:pointer}
+button.s{background:var(--bd);color:var(--tx)}button.sm{padding:7px 10px;font-size:13px}
+button.f{width:100%}button:disabled{opacity:.5}
+.err{color:#e03131;font-size:14px;min-height:20px}
+.wh{position:relative;width:min(300px,100%);margin:10px auto}
+.wh canvas{width:100%;display:block;transition:transform 5s cubic-bezier(.12,.7,.1,1)}
+.ptr{position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-top:24px solid var(--pr);z-index:2}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+.tabs button{background:var(--card);color:var(--tx);border:1px solid var(--bd);white-space:nowrap}
+.tabs button.a{background:var(--pr);color:#fff}
+.st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.st div{background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.st b{display:block;font-size:22px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:7px 6px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.win{text-align:center}.win .big{font-size:26px;font-weight:800;color:var(--pr)}
+a{color:var(--pr)}
+</style>
+</head>
+<body>
+<div class="w" id="app"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
