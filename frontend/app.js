@@ -40,7 +40,7 @@ function spin(){$("sp").disabled=true;
   S.err="";S.wheel=r.wheel;var cv=$("cv");drawWheel(cv,r.wheel);
   var a=360/r.wheel.length,cen=(r.index+.5)*a,R=360*6+(((270-cen)%360)+360)%360+(Math.random()-.5)*a*.6;
   requestAnimationFrame(function(){cv.style.transform="rotate("+R+"deg)"});
-  setTimeout(function(){S.res=r.reward;S.claim=r.claim;S.named="";S.step=4;user()},5400)
+  setTimeout(function(){S.res=r.reward;S.claim=r.claim;S.named=r.named||"";S.step=4;user()},5400)
  }).catch(function(e){S.err=e.message;S.step=e.field==="code"?1:e.field==="phone"?2:3;user()})}
 
 /* ---------- admin ---------- */

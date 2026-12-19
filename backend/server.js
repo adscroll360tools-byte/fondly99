@@ -49,14 +49,24 @@ app.post("/api/check",lim(40),wrap(async(q,s)=>{
   if(!PH.test(p))return s.status(400).json({error:E.badphone,field:"phone"});
   if(await Spins.findOne({phone:p}))return s.status(409).json({error:E.phone,field:"phone"})}
  s.json({ok:true})}));
+const inflight=new Set(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 app.post("/api/spin",lim(15),wrap(async(q,s)=>{
+ const key=String(q.body.phone||"");let n=0;
+ while(inflight.has(key)&&n++<75)await sleep(200);
+ inflight.add(key);
+ try{await spinHandler(q,s)}finally{inflight.delete(key)}}));
+const spinHandler=async(q,s)=>{
  const code=norm(q.body.code),phone=String(q.body.phone||"");
  if(!(await isActive()))return s.status(403).json({error:E.off});
  if(!PH.test(phone))return s.status(400).json({error:E.badphone,field:"phone"});
+ const prev=await Spins.findOne({phone});
+ if(prev&&prev.code===code){/* same person, same coupon: repeat of the same spin, return the same result */
+  const rw0=await Rewards.find({enabled:true}).sort({id:1}).toArray(),r0=await Rewards.findOne({id:prev.reward_id});
+  return s.json({wheel:rw0.map(r=>r.title),index:Math.max(0,rw0.findIndex(r=>r.id===prev.reward_id)),claim:prev.name?undefined:prev.claim,named:prev.name||"",reward:{title:prev.reward_title,main:r0?.main_text||"",sub:r0?.sub_text||""}})}
  const c=await Coupons.findOne({_id:code});
  if(!c)return s.status(404).json({error:E.code,field:"code"});
  if(c.used)return s.status(409).json({error:E.used,field:"code"});
- if(await Spins.findOne({phone}))return s.status(409).json({error:E.phone,field:"phone"});
+ if(prev)return s.status(409).json({error:E.phone,field:"phone"});
  const rw=await Rewards.find({enabled:true}).sort({id:1}).toArray();
  /* reserve a reward: atomic stock decrement, retry if someone else took the last one */
  let w=null;
@@ -77,7 +87,7 @@ app.post("/api/spin",lim(15),wrap(async(q,s)=>{
  try{await Spins.insertOne({phone,code,reward_id:w.id,reward_title:w.title,claim,created_at:new Date()})}
  catch(e){await undo(true);if(e.code===11000&&(e.keyPattern?.phone||/phone/.test(e.message||"")))return s.status(409).json({error:E.phone,field:"phone"});throw e}
  s.json({wheel:rw.map(r=>r.title),index:rw.findIndex(r=>r.id===w.id),claim,reward:{title:w.title,main:w.main_text,sub:w.sub_text}});
-}));
+};
 
 app.post("/api/spin/name",lim(20),wrap(async(q,s)=>{
  const name=String(q.body.name||"").replace(/\s+/g," ").trim().slice(0,60);
