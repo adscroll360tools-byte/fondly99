@@ -4,7 +4,7 @@ const MONGODB_URI=process.env.MONGODB_URI||process.env.DATABASE_URL;
 if(!MONGODB_URI||!JWT_SECRET){console.error("MONGODB_URI and JWT_SECRET are required");process.exit(1)}
 const client=new MongoClient(MONGODB_URI);
 let db,Rewards,Coupons,Spins,Settings,Admins,Counters;
-const app=express();app.set("trust proxy",1);app.use(helmet());
+const app=express();app.set("trust proxy",1);app.use(helmet({contentSecurityPolicy:false}));
 const origins=(FRONTEND_URL||"").split(",").map(s=>s.trim().replace(/\/$/,"")).filter(Boolean);
 if(!origins.length)console.warn("FRONTEND_URL not set: allowing all origins");
 app.use(cors({origin:origins.length?origins:true}));app.use(express.json({limit:"200kb"}));
@@ -121,5 +121,6 @@ A.post("/admins",wrap(async(q,s)=>{
  try{await Admins.insertOne({id:await nextId("admins"),email:e,pass_hash:await bcrypt.hash(p,12),created_at:new Date()});s.json({ok:true})}
  catch(x){if(x.code===11000)return s.status(409).json({error:"Admin already exists"});throw x}}));
 app.use("/api/admin",A);
+app.use(express.static(require("path").join(__dirname,"..","frontend")));
 app.use((e,q,s,n)=>{console.error(e);s.status(500).json({error:"Server error"})});
 init().then(()=>app.listen(PORT,()=>console.log("Fondly API on "+PORT))).catch(e=>{console.error(e);process.exit(1)});
