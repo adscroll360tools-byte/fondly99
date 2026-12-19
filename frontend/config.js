@@ -1,1 +1,1 @@
-window.FONDLY_API="https://YOUR-RENDER-SERVICE.onrender.com";
+window.FONDLY_API="https://fondly99.onrender.com";
