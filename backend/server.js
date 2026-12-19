@@ -72,10 +72,18 @@ app.post("/api/spin",lim(15),wrap(async(q,s)=>{
  /* claim coupon atomically */
  const claimed=await Coupons.findOneAndUpdate({_id:code,used:false,$or:[{max_uses:0},{$expr:{$lt:["$uses","$max_uses"]}}]},[{$set:{uses:{$add:["$uses",1]},used_at:"$$NOW"}},{$set:{used:USED_EXPR}}]);
  if(!claimed){await undo(false);return s.status(409).json({error:E.used,field:"code"})}
- try{await Spins.insertOne({phone,code,reward_id:w.id,reward_title:w.title,created_at:new Date()})}
+ const claim=crypto.randomBytes(16).toString("hex");
+ try{await Spins.insertOne({phone,code,reward_id:w.id,reward_title:w.title,claim,created_at:new Date()})}
  catch(e){await undo(true);if(e.code===11000)return s.status(409).json({error:E.phone,field:"phone"});throw e}
- s.json({wheel:rw.map(r=>r.title),index:rw.findIndex(r=>r.id===w.id),reward:{title:w.title,main:w.main_text,sub:w.sub_text}});
+ s.json({wheel:rw.map(r=>r.title),index:rw.findIndex(r=>r.id===w.id),claim,reward:{title:w.title,main:w.main_text,sub:w.sub_text}});
 }));
+
+app.post("/api/spin/name",lim(20),wrap(async(q,s)=>{
+ const name=String(q.body.name||"").replace(/\s+/g," ").trim().slice(0,60);
+ if(name.length<2)return s.status(400).json({error:"Please enter your name (at least 2 letters)."});
+ const r=await Spins.updateOne({code:norm(q.body.code),claim:String(q.body.claim||""),name:{$exists:false}},{$set:{name,named_at:new Date()}});
+ if(!r.matchedCount)return s.status(409).json({error:"Name already saved or request invalid."});
+ s.json({ok:true,name})}));
 
 /* ---------- admin ---------- */
 app.post("/api/admin/login",lim(10,15*60000),wrap(async(q,s)=>{
@@ -133,11 +141,11 @@ A.put("/coupons/limit",wrap(async(q,s)=>{
 A.get("/coupons.csv",wrap(async(q,s)=>{
  const r=await Coupons.find(cFilter(q.query)).sort({created_at:-1,_id:1}).toArray();
  s.type("text/csv").send("Code,Status,Uses,Max uses,Used at,Created,Batch\n"+r.map(c=>[c._id,c.used?"Used":"Available",c.uses||0,c.max_uses===0?"Unlimited":(c.max_uses===undefined?1:c.max_uses),c.used_at?c.used_at.toISOString():"",c.created_at?c.created_at.toISOString():"",c.batch||""].map(cs).join(",")).join("\n"))}));
-A.get("/users",wrap(async(q,s)=>s.json(await Spins.find({},{projection:{_id:0,phone:1,code:1,reward_title:1,created_at:1}}).sort({created_at:-1}).limit(2000).toArray())));
+A.get("/users",wrap(async(q,s)=>s.json(await Spins.find({},{projection:{_id:0,phone:1,name:1,code:1,reward_title:1,created_at:1}}).sort({created_at:-1}).limit(2000).toArray())));
 const cs=v=>{v=String(v??"");if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
 A.get("/users.csv",wrap(async(q,s)=>{
  const r=await Spins.find({}).sort({created_at:-1}).toArray();
- s.type("text/csv").send("Phone,Coupon,Reward,Time\n"+r.map(x=>[x.phone,x.code,x.reward_title,x.created_at.toISOString()].map(cs).join(",")).join("\n"))}));
+ s.type("text/csv").send("Name,Phone,Coupon,Reward,Time\n"+r.map(x=>[x.name||"",x.phone,x.code,x.reward_title,x.created_at.toISOString()].map(cs).join(",")).join("\n"))}));
 A.get("/settings",wrap(async(q,s)=>s.json({active:await isActive()})));
 A.put("/settings",wrap(async(q,s)=>{await Settings.updateOne({_id:"active"},{$set:{value:q.body.active?"true":"false"}},{upsert:true});s.json({ok:true})}));
 A.get("/admins",wrap(async(q,s)=>s.json(await Admins.find({},{projection:{_id:0,id:1,email:1}}).sort({id:1}).toArray())));

@@ -19,7 +19,7 @@ function user(){var h=LOGO;
  if(S.step===1)h+='<div class="card"><h2>1. Coupon code</h2><input id="cd" class="caps" oninput="this.value=this.value.toUpperCase()" autofocus autocapitalize="characters" autocomplete="off" placeholder="Coupon code" value="'+esc(S.code)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s1()">Continue</button></div>';
  if(S.step===2)h+='<div class="card"><h2>2. Phone number</h2><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="10 digit mobile number" value="'+esc(S.phone)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s2()">Go to Spin</button></div>';
  if(S.step===3)h+='<div class="card"><h2>3. Spin the wheel!</h2><div class="wh"><div class="ptr"></div><canvas id="cv" width="600" height="600"></canvas></div><div class="err">'+esc(S.err)+'</div><button class="f" id="sp" onclick="spin()">SPIN</button></div>';
- if(S.step===4){var r=S.res;h+='<div class="card win"><div class="m">You won</div><div class="big">'+esc(r.title)+'</div><p>'+esc(r.main)+'</p><p class="m">'+esc(r.sub)+'</p></div>'}
+ if(S.step===4){var r=S.res;h+='<div class="card win"><div class="m">You won</div><div class="big">'+esc(r.title)+'</div><p>'+esc(r.main)+'</p><p class="m">'+esc(r.sub)+'</p></div>'+(S.named?'<div class="card win"><h2>Thank you, '+esc(S.named)+'!</h2><p class="m">Show this screen at the store to claim your reward.</p></div>':'<div class="card"><h2>Enter your name</h2><p class="m">So we can give your reward to the right person.</p><input id="nm" maxlength="60" autocomplete="name" placeholder="Your full name"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="saveName()">Save name</button></div>')}
  app.innerHTML=h+'<p class="m" style="text-align:center">Fondly by Foova Foods</p>';
  if(S.step===3)drawWheel($("cv"),S.wheel)}
 function drawWheel(cv,rs){var x=cv.getContext("2d"),n=rs.length||1,a=2*Math.PI/n,C=300,cols=["#592a83","#4b8f2e","#231f20","#0a6535","#7a4aa8","#c98a12"];
@@ -33,12 +33,14 @@ function s2(){var p=$("ph").value.replace(/\D/g,"");S.phone=p;
  if(!/^[6-9]\d{9}$/.test(p)){S.err="Please enter a valid 10-digit number.";return user()}
  $("bt").disabled=true;
  api("/check",{method:"POST",body:{code:S.code,phone:p}}).then(function(){S.err="";S.step=3}).catch(function(e){S.err=e.message;if(e.field==="code")S.step=1}).then(user)}
+function saveName(){var n=$("nm").value.trim();if(n.length<2){S.err="Please enter your name (at least 2 letters).";return user()}$("bt").disabled=true;
+ api("/spin/name",{method:"POST",body:{code:S.code,claim:S.claim,name:n}}).then(function(r){S.err="";S.named=r.name}).catch(function(e){S.err=e.message}).then(user)}
 function spin(){$("sp").disabled=true;
  api("/spin",{method:"POST",body:{code:S.code,phone:S.phone}}).then(function(r){
   S.err="";S.wheel=r.wheel;var cv=$("cv");drawWheel(cv,r.wheel);
   var a=360/r.wheel.length,cen=(r.index+.5)*a,R=360*6+(((270-cen)%360)+360)%360+(Math.random()-.5)*a*.6;
   requestAnimationFrame(function(){cv.style.transform="rotate("+R+"deg)"});
-  setTimeout(function(){S.res=r.reward;S.step=4;user()},5400)
+  setTimeout(function(){S.res=r.reward;S.claim=r.claim;S.named="";S.step=4;user()},5400)
  }).catch(function(e){S.err=e.message;S.step=e.field==="code"?1:e.field==="phone"?2:3;user()})}
 
 /* ---------- admin ---------- */
@@ -59,7 +61,7 @@ function load(){var t=S.tab;
  if(t==="dash")api("/admin/stats").then(function(s){pn('<div class="card st"><div><b>'+s.spins+'</b><span class="m">Total spins</span></div><div><b>'+s.used+'/'+s.coupons+'</b><span class="m">Coupons used</span></div><div><b>'+s.rewards+'</b><span class="m">Active rewards</span></div></div><div class="card"><span class="m">Spin status: </span><b>'+(s.active?"Active":"Paused")+'</b></div>')}).catch(fail);
  if(t==="rw")api("/admin/rewards").then(function(rs){pn(rs.map(function(r){var i=r.id;return'<div class="card"><h2>'+esc(r.title)+'</h2><label>Title</label><input id="t'+i+'" value="'+esc(r.title)+'"><label>Short description</label><input id="d'+i+'" value="'+esc(r.description)+'"><div class="row"><div><label>Possibility %</label><input id="p'+i+'" type="number" step="0.01" value="'+r.prob+'"></div><div><label>Stock</label><input id="k'+i+'" type="number" value="'+r.stock+'"></div></div><label>Main reward text</label><textarea id="m'+i+'" rows="2">'+esc(r.main_text)+'</textarea><label>Sub text / fine print</label><textarea id="u'+i+'" rows="2">'+esc(r.sub_text)+'</textarea><label><input type="checkbox" id="o'+i+'" '+(r.enabled?"checked":"")+' style="width:auto"> Enabled</label><br><br><button class="f" onclick="saveR('+i+')">Save reward</button></div>'}).join("")+'<button class="s f" onclick="addR()">+ Add reward</button>')}).catch(fail);
  if(t==="cp")cpLoad();
- if(t==="us")api("/admin/users").then(function(u){pn('<div class="card"><button class="sm" onclick="csv()">Download CSV (all)</button></div><div class="card tw"><table><tr><th>Phone</th><th>Code</th><th>Reward</th><th>Time</th></tr>'+u.map(function(x){return'<tr><td>'+esc(x.phone)+'</td><td>'+esc(x.code)+'</td><td>'+esc(x.reward_title)+'</td><td>'+dt(x.created_at)+'</td></tr>'}).join("")+'</table></div>')}).catch(fail);
+ if(t==="us")api("/admin/users").then(function(u){pn('<div class="card"><button class="sm" onclick="csv()">Download CSV (all)</button></div><div class="card tw"><table><tr><th>Name</th><th>Phone</th><th>Code</th><th>Reward</th><th>Time</th></tr>'+u.map(function(x){return'<tr><td>'+esc(x.name)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.code)+'</td><td>'+esc(x.reward_title)+'</td><td>'+dt(x.created_at)+'</td></tr>'}).join("")+'</table></div>')}).catch(fail);
  if(t==="st")Promise.all([api("/admin/settings"),api("/admin/admins")]).then(function(v){pn('<div class="card"><h2>Spin status</h2><p>Currently: <b>'+(v[0].active?"Active":"Paused")+'</b></p><button onclick="tog('+(!v[0].active)+')">'+(v[0].active?"Pause spin":"Activate spin")+'</button></div><div class="card"><h2>Admins</h2><p class="m">'+v[1].map(function(a){return esc(a.email)}).join("<br>")+'</p><label>New admin email</label><input id="ae" type="email"><label>Password (8+ characters)</label><input id="ap" type="password" autocomplete="new-password"><button class="f" onclick="addA()">Add admin</button></div>')}).catch(fail)}
 var CP={status:"all",q:"",page:1,batch:""};
 function qs(){return"status="+CP.status+"&q="+encodeURIComponent(CP.q)+"&batch="+encodeURIComponent(CP.batch)}
