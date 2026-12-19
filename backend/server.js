@@ -12,6 +12,8 @@ const wrap=f=>(q,s,n)=>f(q,s,n).catch(n);
 const lim=(max,win=60000)=>rateLimit({windowMs:win,max,standardHeaders:true,legacyHeaders:false,message:{error:"Too many requests. Please wait a minute."}});
 const PH=/^[6-9]\d{9}$/,norm=c=>String(c||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,24);
 const E={code:"Invalid code. Please enter it correctly.",used:"This code has already been used.",phone:"This phone number has already been used. One spin per number.",badphone:"Please enter a valid 10-digit number.",off:"This campaign is not available right now."};
+const USED_EXPR={$and:[{$gt:["$max_uses",0]},{$gte:["$uses","$max_uses"]}]};
+const parseMax=(mode,n)=>mode==="unlimited"?0:mode==="limited"?Math.max(1,Math.min(1000000,parseInt(n)||1)):1;
 const noId={projection:{_id:0}};
 const nextId=async name=>(await Counters.findOneAndUpdate({_id:name},{$inc:{seq:1}},{upsert:true,returnDocument:"after"})).seq;
 const isActive=async()=>(await Settings.findOne({_id:"active"}))?.value==="true";
@@ -21,6 +23,7 @@ async function init(){
  await client.connect();db=client.db(DB_NAME);
  Rewards=db.collection("rewards");Coupons=db.collection("coupons");Spins=db.collection("spins");Settings=db.collection("settings");Admins=db.collection("admins");Counters=db.collection("counters");
  await Promise.all([Rewards.createIndex({id:1},{unique:true}),Spins.createIndex({phone:1},{unique:true}),Spins.createIndex({code:1},{unique:true}),Spins.createIndex({created_at:-1}),Admins.createIndex({email:1},{unique:true}),Coupons.createIndex({created_at:-1})]);
+ await Coupons.updateMany({max_uses:{$exists:false}},[{$set:{max_uses:1,uses:{$cond:["$used",1,0]}}}]);
  await Settings.updateOne({_id:"active"},{$setOnInsert:{value:"true"}},{upsert:true});
  if(!(await Rewards.findOne({}))){
   const d=[["10% Discount","Next purchase",25,50],["Free Gift","Surprise gift",10,20],["₹100 Voucher","Shopping voucher",10,10],["Better Luck","Try again",30,999],["Free Delivery","On next order",15,50],["₹500 Voucher","Mega prize",2,3]];
@@ -65,9 +68,9 @@ app.post("/api/spin",lim(15),wrap(async(q,s)=>{
   if((await Rewards.updateOne({id:pick.id,stock:{$gt:0}},{$inc:{stock:-1}})).modifiedCount)w=pick;
  }
  if(!w)return s.status(503).json({error:"Rewards are not available right now."});
- const undo=async(coupon)=>{await Rewards.updateOne({id:w.id},{$inc:{stock:1}});if(coupon)await Coupons.updateOne({_id:code},{$set:{used:false},$unset:{used_at:""}})};
+ const undo=async(coupon)=>{await Rewards.updateOne({id:w.id},{$inc:{stock:1}});if(coupon)await Coupons.updateOne({_id:code},[{$set:{uses:{$max:[0,{$subtract:["$uses",1]}]}}},{$set:{used:USED_EXPR}}])};
  /* claim coupon atomically */
- const claimed=await Coupons.findOneAndUpdate({_id:code,used:false},{$set:{used:true,used_at:new Date()}});
+ const claimed=await Coupons.findOneAndUpdate({_id:code,used:false,$or:[{max_uses:0},{$expr:{$lt:["$uses","$max_uses"]}}]},[{$set:{uses:{$add:["$uses",1]},used_at:"$$NOW"}},{$set:{used:USED_EXPR}}]);
  if(!claimed){await undo(false);return s.status(409).json({error:E.used,field:"code"})}
  try{await Spins.insertOne({phone,code,reward_id:w.id,reward_title:w.title,created_at:new Date()})}
  catch(e){await undo(true);if(e.code===11000)return s.status(409).json({error:E.phone,field:"phone"});throw e}
@@ -100,32 +103,36 @@ A.get("/coupons",wrap(async(q,s)=>{
  const [total,used,matched,batches]=await Promise.all([Coupons.countDocuments(),Coupons.countDocuments({used:true}),Coupons.countDocuments(f),Coupons.distinct("batch")]);
  const pages=Math.max(1,Math.ceil(matched/size)),page=Math.max(1,Math.min(pages,parseInt(q.query.page)||1));
  const list=await Coupons.find(f).sort({created_at:-1,_id:1}).skip((page-1)*size).limit(size).toArray();
- s.json({total,used,unused:total-used,matched,page,pages,size,batches:batches.filter(Boolean),list:list.map(c=>({code:c._id,used:c.used,used_at:c.used_at||null,created_at:c.created_at||null,batch:c.batch||""}))})}));
+ s.json({total,used,unused:total-used,matched,page,pages,size,batches:batches.filter(Boolean),list:list.map(c=>({code:c._id,used:c.used,used_at:c.used_at||null,created_at:c.created_at||null,batch:c.batch||"",uses:c.uses||0,max_uses:c.max_uses===undefined?1:c.max_uses}))})}));
 const AL="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const addCodes=async(codes,batch)=>{
+const addCodes=async(codes,batch,max=1)=>{
  if(!codes.length)return 0;
- try{return (await Coupons.insertMany(codes.map(c=>({_id:c,used:false,created_at:new Date(),batch:batch||""})),{ordered:false})).insertedCount}
+ try{return (await Coupons.insertMany(codes.map(c=>({_id:c,used:false,uses:0,max_uses:max,created_at:new Date(),batch:batch||""})),{ordered:false})).insertedCount}
  catch(e){if(e.code===11000||e.writeErrors)return e.result?.insertedCount??e.insertedCount??0;throw e}};
 A.post("/coupons/generate",wrap(async(q,s)=>{
  const n=Math.max(1,Math.min(5000,parseInt(q.body.count)||0)),len=Math.max(4,Math.min(12,parseInt(q.body.length)||6));
  const prefix=norm(q.body.prefix===undefined?"FOND":q.body.prefix).slice(0,8),batch=String(q.body.batch||"").trim().slice(0,40)||new Date().toISOString().slice(0,16).replace("T"," ");
- const made=[];let tries=0;
+ const max=parseMax(q.body.mode,q.body.limit),made=[];let tries=0;
  while(made.length<n&&tries++<8){
   const set=new Set();while(set.size<n-made.length)set.add(prefix+Array.from({length:len},()=>AL[crypto.randomInt(AL.length)]).join(""));
   const arr=[...set],have=new Set((await Coupons.find({_id:{$in:arr}},{projection:{_id:1}}).toArray()).map(x=>x._id)),fresh=arr.filter(c=>!have.has(c));
-  await addCodes(fresh,batch);made.push(...fresh)}
- s.json({codes:made,batch})}));
+  await addCodes(fresh,batch,max);made.push(...fresh)}
+ s.json({codes:made,batch,max_uses:max})}));
 A.post("/coupons/import",wrap(async(q,s)=>{
  const codes=[...new Set((Array.isArray(q.body.codes)?q.body.codes:[]).map(norm).filter(c=>c.length>=3))].slice(0,5000);
  if(!codes.length)return s.status(400).json({error:"No valid codes"});
- s.json({added:await addCodes(codes,String(q.body.batch||"imported").slice(0,40)),submitted:codes.length})}));
-A.delete("/coupons/unused",wrap(async(q,s)=>s.json({deleted:(await Coupons.deleteMany({used:false,...(q.query.batch?{batch:String(q.query.batch)}:{})})).deletedCount})));
+ s.json({added:await addCodes(codes,String(q.body.batch||"imported").slice(0,40),parseMax(q.body.mode,q.body.limit)),submitted:codes.length})}));
+A.delete("/coupons/unused",wrap(async(q,s)=>s.json({deleted:(await Coupons.deleteMany({uses:{$not:{$gt:0}},...(q.query.batch?{batch:String(q.query.batch)}:{})})).deletedCount})));
 A.delete("/coupons/:code",wrap(async(q,s)=>{
- const r=await Coupons.deleteOne({_id:norm(q.params.code),used:false});
+ const r=await Coupons.deleteOne({_id:norm(q.params.code),uses:{$not:{$gt:0}}});
  if(!r.deletedCount)return s.status(409).json({error:"Coupon not found, or already used (used coupons cannot be deleted)"});s.json({ok:true})}));
+A.put("/coupons/limit",wrap(async(q,s)=>{
+ const max=parseMax(q.body.mode,q.body.limit),f={};if(q.body.batch)f.batch=String(q.body.batch);if(Array.isArray(q.body.codes)&&q.body.codes.length)f._id={$in:q.body.codes.map(norm)};
+ if(!Object.keys(f).length)return s.status(400).json({error:"Choose a batch or codes"});
+ const r=await Coupons.updateMany(f,[{$set:{max_uses:max}},{$set:{used:USED_EXPR}}]);s.json({updated:r.modifiedCount,max_uses:max})}));
 A.get("/coupons.csv",wrap(async(q,s)=>{
  const r=await Coupons.find(cFilter(q.query)).sort({created_at:-1,_id:1}).toArray();
- s.type("text/csv").send("Code,Status,Used at,Created,Batch\n"+r.map(c=>[c._id,c.used?"Used":"Available",c.used_at?c.used_at.toISOString():"",c.created_at?c.created_at.toISOString():"",c.batch||""].map(cs).join(",")).join("\n"))}));
+ s.type("text/csv").send("Code,Status,Uses,Max uses,Used at,Created,Batch\n"+r.map(c=>[c._id,c.used?"Used":"Available",c.uses||0,c.max_uses===0?"Unlimited":(c.max_uses===undefined?1:c.max_uses),c.used_at?c.used_at.toISOString():"",c.created_at?c.created_at.toISOString():"",c.batch||""].map(cs).join(",")).join("\n"))}));
 A.get("/users",wrap(async(q,s)=>s.json(await Spins.find({},{projection:{_id:0,phone:1,code:1,reward_title:1,created_at:1}}).sort({created_at:-1}).limit(2000).toArray())));
 const cs=v=>{v=String(v??"");if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
 A.get("/users.csv",wrap(async(q,s)=>{
