@@ -5,6 +5,9 @@ if(!MONGODB_URI||!JWT_SECRET){console.error("MONGODB_URI and JWT_SECRET are requ
 const client=new MongoClient(MONGODB_URI);
 let db,Rewards,Coupons,Spins,Settings,Admins,Counters;
 const app=express();app.set("trust proxy",1);app.use(helmet({contentSecurityPolicy:false}));
+const CANON=process.env.CANONICAL_HOST===undefined?"www.fondly.in":process.env.CANONICAL_HOST;
+/* the *.onrender.com address redirects to the real domain (set CANONICAL_HOST= to turn this off) */
+if(CANON)app.use((q,s,n)=>{const h=(q.headers.host||"").toLowerCase().split(":")[0];if(h.endsWith(".onrender.com")&&q.path!=="/api/health")return s.redirect(308,"https://"+CANON+q.originalUrl);n()});
 const origins=(FRONTEND_URL||"").split(",").map(s=>s.trim().replace(/\/$/,"")).filter(Boolean);
 if(!origins.length)console.warn("FRONTEND_URL not set: allowing all origins");
 app.use(cors({origin:origins.length?origins:true}));app.use(express.json({limit:"200kb"}));
