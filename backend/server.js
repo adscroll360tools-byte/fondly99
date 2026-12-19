@@ -179,3 +179,4 @@ app.get(["/admin","/admin/"],(q,s)=>s.redirect("/#admin"));
 app.use(express.static(require("path").join(__dirname,"..","frontend")));
 app.use((e,q,s,n)=>{console.error(e);s.status(500).json({error:"Server error"})});
 init().then(()=>app.listen(PORT,()=>console.log("Fondly API on "+PORT))).catch(e=>{console.error(e);process.exit(1)});
+// deploy 2026-12-19T14:37Z: frontend polish release
