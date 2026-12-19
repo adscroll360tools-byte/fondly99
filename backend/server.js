@@ -91,22 +91,41 @@ A.put("/rewards/:id",wrap(async(q,s)=>{
  const b=q.body,prob=Math.max(0,Math.min(100,Number(b.prob)||0)),stock=Math.max(0,parseInt(b.stock)||0);
  const r=await Rewards.findOneAndUpdate({id:parseInt(q.params.id)},{$set:{title:String(b.title||"Reward").slice(0,60),description:String(b.description||"").slice(0,200),prob,stock,enabled:!!b.enabled,main_text:String(b.main_text||"").slice(0,1000),sub_text:String(b.sub_text||"").slice(0,1000)}},{returnDocument:"after",projection:{_id:0}});
  if(!r)return s.status(404).json({error:"Not found"});s.json(r)}));
+const esc_=t=>t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+const cFilter=q=>{const f={},st=String(q.status||"all"),t=norm(q.q),bt=String(q.batch||"").trim();
+ if(st==="used")f.used=true;else if(st==="unused")f.used=false;
+ if(t)f._id={$regex:esc_(t)};if(bt)f.batch=bt;return f};
 A.get("/coupons",wrap(async(q,s)=>{
- const [total,used,list]=await Promise.all([Coupons.countDocuments(),Coupons.countDocuments({used:true}),Coupons.find({}).sort({created_at:-1,_id:1}).limit(300).toArray()]);
- s.json({total,used,list:list.map(c=>({code:c._id,used:c.used,used_at:c.used_at||null}))})}));
+ const size=Math.max(10,Math.min(200,parseInt(q.query.size)||50)),f=cFilter(q.query);
+ const [total,used,matched,batches]=await Promise.all([Coupons.countDocuments(),Coupons.countDocuments({used:true}),Coupons.countDocuments(f),Coupons.distinct("batch")]);
+ const pages=Math.max(1,Math.ceil(matched/size)),page=Math.max(1,Math.min(pages,parseInt(q.query.page)||1));
+ const list=await Coupons.find(f).sort({created_at:-1,_id:1}).skip((page-1)*size).limit(size).toArray();
+ s.json({total,used,unused:total-used,matched,page,pages,size,batches:batches.filter(Boolean),list:list.map(c=>({code:c._id,used:c.used,used_at:c.used_at||null,created_at:c.created_at||null,batch:c.batch||""}))})}));
 const AL="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const addCodes=async codes=>{
+const addCodes=async(codes,batch)=>{
  if(!codes.length)return 0;
- try{const r=await Coupons.insertMany(codes.map(c=>({_id:c,used:false,created_at:new Date()})),{ordered:false});return r.insertedCount}
+ try{return (await Coupons.insertMany(codes.map(c=>({_id:c,used:false,created_at:new Date(),batch:batch||""})),{ordered:false})).insertedCount}
  catch(e){if(e.code===11000||e.writeErrors)return e.result?.insertedCount??e.insertedCount??0;throw e}};
 A.post("/coupons/generate",wrap(async(q,s)=>{
- const n=Math.max(1,Math.min(5000,parseInt(q.body.count)||0)),set=new Set();
- while(set.size<n)set.add("FOND"+Array.from({length:6},()=>AL[crypto.randomInt(AL.length)]).join(""));
- const codes=[...set];await addCodes(codes);s.json({codes})}));
+ const n=Math.max(1,Math.min(5000,parseInt(q.body.count)||0)),len=Math.max(4,Math.min(12,parseInt(q.body.length)||6));
+ const prefix=norm(q.body.prefix===undefined?"FOND":q.body.prefix).slice(0,8),batch=String(q.body.batch||"").trim().slice(0,40)||new Date().toISOString().slice(0,16).replace("T"," ");
+ const made=[];let tries=0;
+ while(made.length<n&&tries++<8){
+  const set=new Set();while(set.size<n-made.length)set.add(prefix+Array.from({length:len},()=>AL[crypto.randomInt(AL.length)]).join(""));
+  const arr=[...set],have=new Set((await Coupons.find({_id:{$in:arr}},{projection:{_id:1}}).toArray()).map(x=>x._id)),fresh=arr.filter(c=>!have.has(c));
+  await addCodes(fresh,batch);made.push(...fresh)}
+ s.json({codes:made,batch})}));
 A.post("/coupons/import",wrap(async(q,s)=>{
  const codes=[...new Set((Array.isArray(q.body.codes)?q.body.codes:[]).map(norm).filter(c=>c.length>=3))].slice(0,5000);
  if(!codes.length)return s.status(400).json({error:"No valid codes"});
- s.json({added:await addCodes(codes)})}));
+ s.json({added:await addCodes(codes,String(q.body.batch||"imported").slice(0,40)),submitted:codes.length})}));
+A.delete("/coupons/unused",wrap(async(q,s)=>s.json({deleted:(await Coupons.deleteMany({used:false,...(q.query.batch?{batch:String(q.query.batch)}:{})})).deletedCount})));
+A.delete("/coupons/:code",wrap(async(q,s)=>{
+ const r=await Coupons.deleteOne({_id:norm(q.params.code),used:false});
+ if(!r.deletedCount)return s.status(409).json({error:"Coupon not found, or already used (used coupons cannot be deleted)"});s.json({ok:true})}));
+A.get("/coupons.csv",wrap(async(q,s)=>{
+ const r=await Coupons.find(cFilter(q.query)).sort({created_at:-1,_id:1}).toArray();
+ s.type("text/csv").send("Code,Status,Used at,Created,Batch\n"+r.map(c=>[c._id,c.used?"Used":"Available",c.used_at?c.used_at.toISOString():"",c.created_at?c.created_at.toISOString():"",c.batch||""].map(cs).join(",")).join("\n"))}));
 A.get("/users",wrap(async(q,s)=>s.json(await Spins.find({},{projection:{_id:0,phone:1,code:1,reward_title:1,created_at:1}}).sort({created_at:-1}).limit(2000).toArray())));
 const cs=v=>{v=String(v??"");if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
 A.get("/users.csv",wrap(async(q,s)=>{
