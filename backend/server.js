@@ -22,7 +22,8 @@ const newReward=async(o)=>({id:await nextId("rewards"),title:"New reward",descri
 async function init(){
  await client.connect();db=client.db(DB_NAME);
  Rewards=db.collection("rewards");Coupons=db.collection("coupons");Spins=db.collection("spins");Settings=db.collection("settings");Admins=db.collection("admins");Counters=db.collection("counters");
- await Promise.all([Rewards.createIndex({id:1},{unique:true}),Spins.createIndex({phone:1},{unique:true}),Spins.createIndex({code:1},{unique:true}),Spins.createIndex({created_at:-1}),Admins.createIndex({email:1},{unique:true}),Coupons.createIndex({created_at:-1})]);
+ await Promise.all([Rewards.createIndex({id:1},{unique:true}),Spins.createIndex({phone:1},{unique:true}),Spins.createIndex({code:1}),Spins.createIndex({created_at:-1}),Admins.createIndex({email:1},{unique:true}),Coupons.createIndex({created_at:-1})]);
+ await Spins.dropIndex("code_1").catch(()=>{});await Spins.createIndex({code:1}).catch(()=>{});
  await Coupons.updateMany({max_uses:{$exists:false}},[{$set:{max_uses:1,uses:{$cond:["$used",1,0]}}}]);
  await Settings.updateOne({_id:"active"},{$setOnInsert:{value:"true"}},{upsert:true});
  if(!(await Rewards.findOne({}))){
@@ -74,7 +75,7 @@ app.post("/api/spin",lim(15),wrap(async(q,s)=>{
  if(!claimed){await undo(false);return s.status(409).json({error:E.used,field:"code"})}
  const claim=crypto.randomBytes(16).toString("hex");
  try{await Spins.insertOne({phone,code,reward_id:w.id,reward_title:w.title,claim,created_at:new Date()})}
- catch(e){await undo(true);if(e.code===11000)return s.status(409).json({error:E.phone,field:"phone"});throw e}
+ catch(e){await undo(true);if(e.code===11000&&(e.keyPattern?.phone||/phone/.test(e.message||"")))return s.status(409).json({error:E.phone,field:"phone"});throw e}
  s.json({wheel:rw.map(r=>r.title),index:rw.findIndex(r=>r.id===w.id),claim,reward:{title:w.title,main:w.main_text,sub:w.sub_text}});
 }));
 
@@ -142,6 +143,12 @@ A.get("/coupons.csv",wrap(async(q,s)=>{
  const r=await Coupons.find(cFilter(q.query)).sort({created_at:-1,_id:1}).toArray();
  s.type("text/csv").send("Code,Status,Uses,Max uses,Used at,Created,Batch\n"+r.map(c=>[c._id,c.used?"Used":"Available",c.uses||0,c.max_uses===0?"Unlimited":(c.max_uses===undefined?1:c.max_uses),c.used_at?c.used_at.toISOString():"",c.created_at?c.created_at.toISOString():"",c.batch||""].map(cs).join(",")).join("\n"))}));
 A.get("/users",wrap(async(q,s)=>s.json(await Spins.find({},{projection:{_id:0,phone:1,name:1,code:1,reward_title:1,created_at:1}}).sort({created_at:-1}).limit(2000).toArray())));
+A.delete("/users/:phone",wrap(async(q,s)=>{
+ const sp=await Spins.findOneAndDelete({phone:String(q.params.phone)});
+ if(!sp)return s.status(404).json({error:"Not found"});
+ await Coupons.updateOne({_id:sp.code},[{$set:{uses:{$max:[0,{$subtract:["$uses",1]}]}}},{$set:{used:USED_EXPR}}]);
+ await Rewards.updateOne({id:sp.reward_id},{$inc:{stock:1}});
+ s.json({ok:true})}));
 const cs=v=>{v=String(v??"");if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
 A.get("/users.csv",wrap(async(q,s)=>{
  const r=await Spins.find({}).sort({created_at:-1}).toArray();
