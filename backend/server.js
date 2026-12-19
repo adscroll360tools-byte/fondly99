@@ -22,8 +22,8 @@ const newReward=async(o)=>({id:await nextId("rewards"),title:"New reward",descri
 async function init(){
  await client.connect();db=client.db(DB_NAME);
  Rewards=db.collection("rewards");Coupons=db.collection("coupons");Spins=db.collection("spins");Settings=db.collection("settings");Admins=db.collection("admins");Counters=db.collection("counters");
+ await Spins.dropIndex("code_1").catch(()=>{}); /* old unique index would conflict with the new non-unique one */
  await Promise.all([Rewards.createIndex({id:1},{unique:true}),Spins.createIndex({phone:1},{unique:true}),Spins.createIndex({code:1}),Spins.createIndex({created_at:-1}),Admins.createIndex({email:1},{unique:true}),Coupons.createIndex({created_at:-1})]);
- await Spins.dropIndex("code_1").catch(()=>{});await Spins.createIndex({code:1}).catch(()=>{});
  await Coupons.updateMany({max_uses:{$exists:false}},[{$set:{max_uses:1,uses:{$cond:["$used",1,0]}}}]);
  await Settings.updateOne({_id:"active"},{$setOnInsert:{value:"true"}},{upsert:true});
  if(!(await Rewards.findOne({}))){
