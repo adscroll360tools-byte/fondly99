@@ -1,0 +1,71 @@
+var API=(window.FONDLY_API||"").replace(/\/+$/,""),$=function(i){return document.getElementById(i)},app=$("app"),TK=null;
+var S={step:1,code:"",phone:"",res:null,err:"",wheel:[],active:true,tab:"dash"};
+try{TK=sessionStorage.getItem("ftk")}catch(e){}
+try{var qc=new URLSearchParams(location.search).get("code");if(qc)S.code=qc.toUpperCase().slice(0,24)}catch(e){}
+var LOGO='<div style="text-align:center;padding:8px 0 14px"><img class="logo" src="assets/logo.png" alt="Fondly"><div class="m" style="margin-top:6px">Spin & Win · Scan, spin, enjoy!</div></div>';
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function api(p,o){o=o||{};var h={"Content-Type":"application/json"};if(TK&&p.indexOf("/admin/")===0)h.Authorization="Bearer "+TK;
+ return fetch(API+"/api"+p,{method:o.method||"GET",headers:h,body:o.body?JSON.stringify(o.body):undefined}).then(function(r){
+  return r.json().catch(function(){return{}}).then(function(j){if(!r.ok){var e=new Error(j.error||"Something went wrong");e.status=r.status;e.field=j.field;throw e}return j})},
+  function(){throw new Error("സെർവറുമായി ബന്ധപ്പെടാൻ കഴിയുന്നില്ല. വീണ്ടും ശ്രമിക്കുക.")})}
+window.addEventListener("hashchange",route);
+function route(){if(location.hash==="#admin")admin();else boot()}
+function boot(){app.innerHTML=LOGO+'<div class="card m">Loading… (the first load may take a few seconds)</div>';
+ api("/config").then(function(c){S.active=c.active;S.wheel=c.wheel;S.err=""}).catch(function(e){S.err=e.message}).then(user)}
+
+/* ---------- customer ---------- */
+function user(){var h=LOGO;
+ if(!S.active){app.innerHTML=h+'<div class="card">ഈ കാമ്പെയ്ൻ ഇപ്പോൾ ലഭ്യമല്ല.</div>';return}
+ if(S.step===1)h+='<div class="card"><h2>1. കൂപ്പൺ കോഡ്</h2><input id="cd" autofocus autocapitalize="characters" autocomplete="off" placeholder="Coupon code" value="'+esc(S.code)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s1()">Continue</button></div>';
+ if(S.step===2)h+='<div class="card"><h2>2. ഫോൺ നമ്പർ</h2><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="10 digit mobile number" value="'+esc(S.phone)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s2()">Go to Spin</button></div>';
+ if(S.step===3)h+='<div class="card"><h2>3. സ്പിൻ ചെയ്യൂ!</h2><div class="wh"><div class="ptr"></div><canvas id="cv" width="600" height="600"></canvas></div><div class="err">'+esc(S.err)+'</div><button class="f" id="sp" onclick="spin()">SPIN</button></div>';
+ if(S.step===4){var r=S.res;h+='<div class="card win"><div class="m">നിങ്ങൾ നേടിയത്</div><div class="big">'+esc(r.title)+'</div><p>'+esc(r.main)+'</p><p class="m">'+esc(r.sub)+'</p></div>'}
+ app.innerHTML=h+'<p class="m" style="text-align:center">Fondly by Foova Foods</p>';
+ if(S.step===3)drawWheel($("cv"),S.wheel)}
+function drawWheel(cv,rs){var x=cv.getContext("2d"),n=rs.length||1,a=2*Math.PI/n,C=300,cols=["#592a83","#4b8f2e","#231f20","#0a6535","#7a4aa8","#c98a12"];
+ x.clearRect(0,0,600,600);
+ for(var i=0;i<rs.length;i++){x.beginPath();x.moveTo(C,C);x.arc(C,C,290,i*a,(i+1)*a);x.fillStyle=cols[i%cols.length];x.fill();
+  x.save();x.translate(C,C);x.rotate(i*a+a/2);x.fillStyle="#fff";x.font="bold 30px sans-serif";x.textAlign="right";x.fillText(rs[i].slice(0,14),270,10);x.restore()}
+ x.beginPath();x.arc(C,C,30,0,7);x.fillStyle="#fff";x.fill()}
+function s1(){S.code=$("cd").value.trim();$("bt").disabled=true;
+ api("/check",{method:"POST",body:{code:S.code}}).then(function(){S.err="";S.step=2}).catch(function(e){S.err=e.message}).then(user)}
+function s2(){var p=$("ph").value.replace(/\D/g,"");S.phone=p;
+ if(!/^[6-9]\d{9}$/.test(p)){S.err="ശരിയായ 10 അക്ക നമ്പർ നൽകുക.";return user()}
+ $("bt").disabled=true;
+ api("/check",{method:"POST",body:{code:S.code,phone:p}}).then(function(){S.err="";S.step=3}).catch(function(e){S.err=e.message;if(e.field==="code")S.step=1}).then(user)}
+function spin(){$("sp").disabled=true;
+ api("/spin",{method:"POST",body:{code:S.code,phone:S.phone}}).then(function(r){
+  S.err="";S.wheel=r.wheel;var cv=$("cv");drawWheel(cv,r.wheel);
+  var a=360/r.wheel.length,cen=(r.index+.5)*a,R=360*6+(((270-cen)%360)+360)%360+(Math.random()-.5)*a*.6;
+  requestAnimationFrame(function(){cv.style.transform="rotate("+R+"deg)"});
+  setTimeout(function(){S.res=r.reward;S.step=4;user()},5400)
+ }).catch(function(e){S.err=e.message;S.step=e.field==="code"?1:e.field==="phone"?2:3;user()})}
+
+/* ---------- admin ---------- */
+function loginView(){app.innerHTML=LOGO+'<div class="card"><h2>Admin Login</h2><label>Email</label><input id="em" type="email" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="err">'+esc(S.err)+'</div><button class="f" onclick="login()">Login</button></div><p class="m" style="text-align:center"><a href="#">← Back</a></p>'}
+function login(){api("/admin/login",{method:"POST",body:{email:$("em").value.trim(),password:$("pw").value}}).then(function(r){TK=r.token;try{sessionStorage.setItem("ftk",TK)}catch(e){}S.err="";admin()}).catch(function(e){S.err=e.message;loginView()})}
+function logout(){TK=null;try{sessionStorage.removeItem("ftk")}catch(e){}loginView()}
+function admin(){if(!TK)return loginView();
+ var T=[["dash","Dashboard"],["rw","Rewards"],["cp","Coupons"],["us","Users"],["st","Settings"]];
+ app.innerHTML=LOGO+'<div class="row"><h2 style="margin:0">Admin</h2><button class="s sm" style="flex:0" onclick="logout()">Logout</button></div><div class="tabs" style="margin-top:10px">'+T.map(function(t){return'<button class="'+(S.tab===t[0]?"a":"")+'" onclick="tab(\''+t[0]+'\')">'+t[1]+'</button>'}).join("")+'</div><div class="err" id="msg"></div><div id="pn"><div class="card m">Loading…</div></div><p class="m" style="text-align:center"><a href="#">← User page</a></p>';
+ load()}
+function tab(t){S.tab=t;admin()}
+function msg(t){var m=$("msg");if(m)m.textContent=t||""}
+function fail(e){if(e.status===401)return logout();msg(e.message)}
+function pn(h){$("pn").innerHTML=h}
+function dl(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+function dt(x){return x?new Date(x).toLocaleString():""}
+function load(){var t=S.tab;
+ if(t==="dash")api("/admin/stats").then(function(s){pn('<div class="card st"><div><b>'+s.spins+'</b><span class="m">Total spins</span></div><div><b>'+s.used+'/'+s.coupons+'</b><span class="m">Coupons used</span></div><div><b>'+s.rewards+'</b><span class="m">Active rewards</span></div></div><div class="card"><span class="m">Spin status: </span><b>'+(s.active?"Active":"Paused")+'</b></div>')}).catch(fail);
+ if(t==="rw")api("/admin/rewards").then(function(rs){pn(rs.map(function(r){var i=r.id;return'<div class="card"><h2>'+esc(r.title)+'</h2><label>Title</label><input id="t'+i+'" value="'+esc(r.title)+'"><label>Short description</label><input id="d'+i+'" value="'+esc(r.description)+'"><div class="row"><div><label>Possibility %</label><input id="p'+i+'" type="number" step="0.01" value="'+r.prob+'"></div><div><label>Stock</label><input id="k'+i+'" type="number" value="'+r.stock+'"></div></div><label>Main reward text</label><textarea id="m'+i+'" rows="2">'+esc(r.main_text)+'</textarea><label>Sub text / fine print</label><textarea id="u'+i+'" rows="2">'+esc(r.sub_text)+'</textarea><label><input type="checkbox" id="o'+i+'" '+(r.enabled?"checked":"")+' style="width:auto"> Enabled</label><br><br><button class="f" onclick="saveR('+i+')">Save reward</button></div>'}).join("")+'<button class="s f" onclick="addR()">+ Add reward</button>')}).catch(fail);
+ if(t==="cp")api("/admin/coupons").then(function(r){pn('<div class="card"><h2>Generate coupons</h2><div class="row"><input id="gn" type="number" value="50"><button onclick="gen()">Generate</button></div><p class="m">New codes download as a .txt file (use it for printing / QR).</p><label>Import your own codes (one per line)</label><textarea id="im" rows="3"></textarea><button class="s f" onclick="imp()">Import</button></div><div class="card"><span class="m">Used '+r.used+' of '+r.total+' (latest 300 shown)</span></div><div class="card tw"><table><tr><th>Code</th><th>Status</th><th>Used at</th></tr>'+r.list.map(function(c){return'<tr><td>'+esc(c.code)+'</td><td>'+(c.used?"Used":"Available")+'</td><td>'+dt(c.used_at)+'</td></tr>'}).join("")+'</table></div>')}).catch(fail);
+ if(t==="us")api("/admin/users").then(function(u){pn('<div class="card"><button class="sm" onclick="csv()">Download CSV (all)</button></div><div class="card tw"><table><tr><th>Phone</th><th>Code</th><th>Reward</th><th>Time</th></tr>'+u.map(function(x){return'<tr><td>'+esc(x.phone)+'</td><td>'+esc(x.code)+'</td><td>'+esc(x.reward_title)+'</td><td>'+dt(x.created_at)+'</td></tr>'}).join("")+'</table></div>')}).catch(fail);
+ if(t==="st")Promise.all([api("/admin/settings"),api("/admin/admins")]).then(function(v){pn('<div class="card"><h2>Spin status</h2><p>Currently: <b>'+(v[0].active?"Active":"Paused")+'</b></p><button onclick="tog('+(!v[0].active)+')">'+(v[0].active?"Pause spin":"Activate spin")+'</button></div><div class="card"><h2>Admins</h2><p class="m">'+v[1].map(function(a){return esc(a.email)}).join("<br>")+'</p><label>New admin email</label><input id="ae" type="email"><label>Password (8+ characters)</label><input id="ap" type="password" autocomplete="new-password"><button class="f" onclick="addA()">Add admin</button></div>')}).catch(fail)}
+function saveR(i){api("/admin/rewards/"+i,{method:"PUT",body:{title:$("t"+i).value,description:$("d"+i).value,prob:$("p"+i).value,stock:$("k"+i).value,main_text:$("m"+i).value,sub_text:$("u"+i).value,enabled:$("o"+i).checked}}).then(function(){load();msg("Saved ✓")}).catch(fail)}
+function addR(){api("/admin/rewards",{method:"POST",body:{}}).then(load).catch(fail)}
+function gen(){api("/admin/coupons/generate",{method:"POST",body:{count:$("gn").value}}).then(function(r){dl(new Blob([r.codes.join("\n")],{type:"text/plain"}),"coupons.txt");load()}).catch(fail)}
+function imp(){api("/admin/coupons/import",{method:"POST",body:{codes:$("im").value.split(/\s+/)}}).then(function(r){load();msg(r.added+" codes added")}).catch(fail)}
+function csv(){fetch(API+"/api/admin/users.csv",{headers:{Authorization:"Bearer "+TK}}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){dl(b,"fondly-users.csv")}).catch(function(){msg("Download failed")})}
+function tog(v){api("/admin/settings",{method:"PUT",body:{active:v}}).then(load).catch(fail)}
+function addA(){api("/admin/admins",{method:"POST",body:{email:$("ae").value,password:$("ap").value}}).then(function(){load();msg("Admin added ✓")}).catch(fail)}
+route();
