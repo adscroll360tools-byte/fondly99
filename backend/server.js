@@ -140,6 +140,7 @@ A.post("/admins",wrap(async(q,s)=>{
  try{await Admins.insertOne({id:await nextId("admins"),email:e,pass_hash:await bcrypt.hash(p,12),created_at:new Date()});s.json({ok:true})}
  catch(x){if(x.code===11000)return s.status(409).json({error:"Admin already exists"});throw x}}));
 app.use("/api/admin",A);
+app.get(["/admin","/admin/"],(q,s)=>s.redirect("/#admin"));
 app.use(express.static(require("path").join(__dirname,"..","frontend")));
 app.use((e,q,s,n)=>{console.error(e);s.status(500).json({error:"Server error"})});
 init().then(()=>app.listen(PORT,()=>console.log("Fondly API on "+PORT))).catch(e=>{console.error(e);process.exit(1)});
