@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ml">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Fondly Spin & Win</title>
@@ -9,10 +9,10 @@
 <style>
 :root{--bg:#fff6ec;--card:#fff;--tx:#231f20;--mut:#6f6468;--pr:#592a83;--pr2:#4b8f2e;--bd:#ecd9c6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Noto Sans Malayalam",sans-serif;line-height:1.5}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,sans-serif;line-height:1.5}
 .w{max-width:520px;margin:0 auto;padding:16px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:18px;margin-bottom:14px}
-h1,h2,button{font-family:Fredoka,system-ui,"Noto Sans Malayalam",sans-serif}.logo{display:block;margin:0 auto;height:84px}
+h1,h2,button{font-family:Fredoka,system-ui,sans-serif}.logo{display:block;margin:0 auto;height:84px}
 body{background:linear-gradient(#592a83 0,#592a83 0) no-repeat,var(--bg);background-size:100% 6px,auto}
 h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:0 0 10px}
 .m{color:var(--mut);font-size:13px}
@@ -37,6 +37,56 @@ td,th{padding:7px 6px;border-bottom:1px solid var(--bd);text-align:left;white-sp
 .win{text-align:center}.win .big{font-size:26px;font-weight:800;color:var(--pr)}
 a{color:var(--pr)}
 .caps{text-transform:uppercase}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(900px 500px at 85% -10%,#e9dcf5 0,transparent 60%),radial-gradient(700px 420px at -10% 10%,#e3f1dc 0,transparent 55%),linear-gradient(#592a83 0,#592a83 0) no-repeat,var(--bg);background-size:auto,auto,100% 6px,auto;min-height:100vh}
+.card{box-shadow:0 8px 28px rgba(89,42,131,.08);animation:up .55s cubic-bezier(.2,.8,.2,1) both}
+.card:nth-of-type(2){animation-delay:.08s}.card:nth-of-type(3){animation-delay:.16s}
+.still .card{animation:none}
+@keyframes up{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+.logo{animation:pop .8s cubic-bezier(.2,1.3,.3,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.7) translateY(-8px)}to{opacity:1;transform:none}}
+button{transition:transform .15s,box-shadow .2s,filter .2s}
+button:not(:disabled):hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(89,42,131,.28);filter:brightness(1.06)}
+button:not(:disabled):active{transform:translateY(1px) scale(.98)}
+button.f{background:linear-gradient(135deg,#6b36a0,#592a83 55%,#46206a)}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--pr);box-shadow:0 0 0 4px rgba(89,42,131,.14);background:#fff}
+input,textarea,select{transition:border-color .2s,box-shadow .2s,background .2s}
+.err:not(:empty){animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+.steps{display:flex;justify-content:center;gap:8px;margin:0 0 14px}
+.steps i{width:34px;height:6px;border-radius:6px;background:var(--bd);transition:all .4s}
+.steps i.on{background:var(--pr);width:48px}
+.steps i.done{background:var(--pr2)}
+/* wheel */
+.wh{width:min(340px,100%);padding:14px;border-radius:50%;background:conic-gradient(from 0deg,#e7c76a,#fff2b8,#d9a93a,#fff2b8,#e7c76a,#fff2b8,#d9a93a,#fff2b8,#e7c76a);box-shadow:0 14px 40px rgba(89,42,131,.28),inset 0 0 0 3px rgba(255,255,255,.6)}
+.wh::before{content:"";position:absolute;inset:6px;border-radius:50%;background:repeating-conic-gradient(#fff 0 2deg,transparent 2deg 15deg);-webkit-mask:radial-gradient(circle,transparent 62%,#000 63%,#000 66%,transparent 67%);mask:radial-gradient(circle,transparent 62%,#000 63%,#000 66%,transparent 67%);opacity:.9;pointer-events:none;animation:bulbs 1.2s steps(2) infinite}
+@keyframes bulbs{50%{opacity:.35}}
+.wh canvas{border-radius:50%;box-shadow:0 0 0 4px #592a83}
+.wh.go{animation:glow 1s ease-in-out infinite alternate}
+@keyframes glow{to{box-shadow:0 14px 56px rgba(201,138,18,.6),inset 0 0 0 3px rgba(255,255,255,.6)}}
+.ptr{top:-6px;border-left-width:15px;border-right-width:15px;border-top:30px solid #c0282d;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35));transform-origin:50% 0}
+.wh.go .ptr{animation:tick .14s linear infinite}
+@keyframes tick{50%{transform:translateX(-50%) rotate(-14deg)}}
+.hub{position:absolute;top:50%;left:50%;width:22%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#fff url(assets/logo.png) center/78% no-repeat;box-shadow:0 0 0 5px #592a83,0 4px 14px rgba(0,0,0,.35);z-index:2}
+#sp:not(:disabled){animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(89,42,131,.14)}}
+/* win */
+.win{position:relative;overflow:hidden;padding:26px 18px}
+.win .ico{font-size:64px;line-height:1;display:inline-block;animation:trophy 1s cubic-bezier(.2,1.6,.3,1) both,float 3s 1s ease-in-out infinite}
+@keyframes trophy{from{opacity:0;transform:scale(.1) rotate(-40deg)}to{opacity:1;transform:none}}
+@keyframes float{50%{transform:translateY(-8px) rotate(4deg)}}
+.win .big{font-size:32px;background:linear-gradient(90deg,#592a83,#c98a12,#4b8f2e,#592a83);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite,zoom .7s .3s cubic-bezier(.2,1.5,.3,1) both}
+@keyframes shine{to{background-position:300% 0}}
+@keyframes zoom{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+.win p,.win .m{animation:up .6s .6s both}
+.win .rays{position:absolute;left:50%;top:70px;width:520px;height:520px;margin:-260px 0 0 -260px;background:repeating-conic-gradient(rgba(201,138,18,.16) 0 10deg,transparent 10deg 20deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 70%);mask:radial-gradient(circle,#000 0,transparent 70%);animation:spin 14s linear infinite;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.win > *{position:relative}.win > .rays{position:absolute}
+.win.soft .rays{display:none}.win.soft .ico{animation:trophy 1s both,float 3.5s 1s ease-in-out infinite}
+.win.soft .big{animation:zoom .7s .3s both;background:none;color:var(--pr)}
+.cf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:99}
+.tabs button{transition:all .2s}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>

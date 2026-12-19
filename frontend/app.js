@@ -14,12 +14,13 @@ function boot(){app.innerHTML=LOGO+'<div class="card m">Loading… (the first lo
  api("/config").then(function(c){S.active=c.active;S.wheel=c.wheel;S.err=""}).catch(function(e){S.err=e.message}).then(user)}
 
 /* ---------- customer ---------- */
-function user(){var h=LOGO;
+function user(){var h=LOGO;app.className=S.still?"w still":"w";
+ if(S.active&&S.step<4)h+='<div class="steps">'+[1,2,3].map(function(n){return'<i class="'+(S.step===n?"on":S.step>n?"done":"")+'"></i>'}).join("")+'</div>';
  if(!S.active){app.innerHTML=h+'<div class="card">This campaign is not available right now.</div>';return}
  if(S.step===1)h+='<div class="card"><h2>1. Coupon code</h2><input id="cd" class="caps" oninput="this.value=this.value.toUpperCase()" autofocus autocapitalize="characters" autocomplete="off" placeholder="Coupon code" value="'+esc(S.code)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s1()">Continue</button></div>';
  if(S.step===2)h+='<div class="card"><h2>2. Phone number</h2><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="10 digit mobile number" value="'+esc(S.phone)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s2()">Go to Spin</button></div>';
- if(S.step===3)h+='<div class="card"><h2>3. Spin the wheel!</h2><div class="wh"><div class="ptr"></div><canvas id="cv" width="600" height="600"></canvas></div><div class="err">'+esc(S.err)+'</div><button class="f" id="sp" onclick="spin()">SPIN</button></div>';
- if(S.step===4){var r=S.res;h+='<div class="card win"><div class="m">You won</div><div class="big">'+esc(r.title)+'</div><p>'+esc(r.main)+'</p><p class="m">'+esc(r.sub)+'</p></div>'+(S.named?'<div class="card win"><h2>Thank you, '+esc(S.named)+'!</h2><p class="m">Show this screen at the store to claim your reward.</p></div>':'<div class="card"><h2>Enter your name</h2><p class="m">So we can give your reward to the right person.</p><input id="nm" maxlength="60" autocomplete="name" placeholder="Your full name"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="saveName()">Save name</button></div>')}
+ if(S.step===3)h+='<div class="card"><h2>3. Spin the wheel!</h2><div class="wh" id="wh"><div class="ptr"></div><canvas id="cv" width="600" height="600"></canvas><div class="hub"></div></div><div class="err">'+esc(S.err)+'</div><button class="f" id="sp" onclick="spin()">SPIN</button></div>';
+ if(S.step===4){var r=S.res,soft=/better luck|try again|no prize/i.test(r.title);h+='<div class="card win'+(soft?' soft':'')+'"><div class="rays"></div><div class="ico">'+(soft?"🍀":/500|mega|grand|jackpot/i.test(r.title)?"🏆":"🎉")+'</div><div class="m" style="margin-top:8px">'+(soft?"Almost there!":"Congratulations! You won")+'</div><div class="big">'+esc(r.title)+'</div><p>'+esc(r.main)+'</p><p class="m">'+esc(r.sub)+'</p></div>'+(S.named?'<div class="card win"><h2>Thank you, '+esc(S.named)+'!</h2><p class="m">Show this screen at the store to claim your reward.</p></div>':'<div class="card"><h2>Enter your name</h2><p class="m">So we can give your reward to the right person.</p><input id="nm" maxlength="60" autocomplete="name" placeholder="Your full name"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="saveName()">Save name</button></div>')}
  app.innerHTML=h+'<p class="m" style="text-align:center">Fondly by Foova Foods</p>';
  if(S.step===3)drawWheel($("cv"),S.wheel)}
 function drawWheel(cv,rs){var x=cv.getContext("2d"),n=rs.length||1,a=2*Math.PI/n,C=300,cols=["#592a83","#4b8f2e","#231f20","#0a6535","#7a4aa8","#c98a12"];
@@ -34,14 +35,18 @@ function s2(){var p=$("ph").value.replace(/\D/g,"");S.phone=p;
  $("bt").disabled=true;
  api("/check",{method:"POST",body:{code:S.code,phone:p}}).then(function(){S.err="";S.step=3}).catch(function(e){S.err=e.message;if(e.field==="code")S.step=1}).then(user)}
 function saveName(){var n=$("nm").value.trim();if(n.length<2){S.err="Please enter your name (at least 2 letters).";return user()}$("bt").disabled=true;
- api("/spin/name",{method:"POST",body:{code:S.code,claim:S.claim,name:n}}).then(function(r){S.err="";S.named=r.name}).catch(function(e){S.err=e.message}).then(user)}
-function spin(){$("sp").disabled=true;
+ api("/spin/name",{method:"POST",body:{code:S.code,claim:S.claim,name:n}}).then(function(r){S.err="";S.named=r.name}).catch(function(e){S.err=e.message}).then(function(){S.still=true;user()})}
+function spin(){$("sp").disabled=true;$("wh").className="wh go";
  api("/spin",{method:"POST",body:{code:S.code,phone:S.phone}}).then(function(r){
   S.err="";S.wheel=r.wheel;var cv=$("cv");drawWheel(cv,r.wheel);
   var a=360/r.wheel.length,cen=(r.index+.5)*a,R=360*6+(((270-cen)%360)+360)%360+(Math.random()-.5)*a*.6;
   requestAnimationFrame(function(){cv.style.transform="rotate("+R+"deg)"});
-  setTimeout(function(){S.res=r.reward;S.claim=r.claim;S.named=r.named||"";S.step=4;user()},5400)
+  setTimeout(function(){S.still=false;S.res=r.reward;S.claim=r.claim;S.named=r.named||"";S.step=4;user();var soft=/better luck|try again|no prize/i.test(r.reward.title);if(!soft)confetti(/500|mega|grand|jackpot/i.test(r.reward.title))},5400)
  }).catch(function(e){S.err=e.message;S.step=e.field==="code"?1:e.field==="phone"?2:3;user()})}
+function confetti(big){if(window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches)return;var c=document.createElement("canvas");c.className="cf";document.body.appendChild(c);var x=c.getContext("2d"),W=c.width=innerWidth,H=c.height=innerHeight,cols=["#592a83","#c98a12","#4b8f2e","#e7c76a","#c0282d","#7a4aa8","#ffffff"],P=[],n=big?320:180,t0=Date.now();
+ for(var k=0;k<n;k++){var side=k%3,a=(side===0?-Math.PI/2:side===1?-Math.PI/3:-2*Math.PI/3)+(Math.random()-.5)*1.1,v=(big?16:13)*(.5+Math.random());P.push({x:side===0?W/2:side===1?0:W,y:side===0?H*.45:H*.8,vx:Math.cos(a)*v,vy:Math.sin(a)*v,w:6+Math.random()*7,h:4+Math.random()*6,r:Math.random()*6,vr:(Math.random()-.5)*.4,c:cols[k%cols.length],round:Math.random()<.3})}
+ (function f(){x.clearRect(0,0,W,H);var live=0;P.forEach(function(p){p.vy+=.32;p.vx*=.992;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;if(p.y<H+20){live++;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.globalAlpha=Math.max(0,1-(Date.now()-t0)/5200);if(p.round){x.beginPath();x.arc(0,0,p.w/2,0,7);x.fill()}else x.fillRect(-p.w/2,-p.h/2,p.w,p.h);x.restore()}});
+  if(live&&Date.now()-t0<5200)requestAnimationFrame(f);else c.remove()})()}
 
 /* ---------- admin ---------- */
 function loginView(){app.innerHTML=LOGO+'<div class="card"><h2>Admin Login</h2><label>Email</label><input id="em" type="email" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="err">'+esc(S.err)+'</div><button class="f" onclick="login()">Login</button></div><p class="m" style="text-align:center"><a href="#">← Back</a></p>'}
