@@ -1,23 +1,22 @@
 # Fondly Spin & Win - full project
 
-frontend/  -> Vercel (static)     backend/ -> Render (Node + Postgres)
+frontend/  -> Vercel (static)     backend/ -> Render (Node + MongoDB)
 
 ## 1. Database
-Create a Postgres database. Easiest: Render > New > PostgreSQL, or a free Neon / Supabase project.
-NOTE: Render's free Postgres expires after 30 days; use a paid plan or Neon/Supabase for a long campaign.
-Copy the connection string (External URL if the DB is outside Render).
+Create a free MongoDB Atlas cluster, add a database user, and allow network access (0.0.0.0/0 for Render).
+Copy the connection string (mongodb+srv://...).
 
 ## 2. Backend on Render
 Push this whole folder to GitHub. Render > New > Web Service > pick the repo.
 Root Directory: backend | Build: npm install | Start: node server.js
 (or use the included render.yaml as a Blueprint)
 Environment variables:
-  DATABASE_URL    your Postgres connection string
+  MONGODB_URI     your MongoDB Atlas connection string
   JWT_SECRET      any long random string
   ADMIN_EMAIL     first admin email
   ADMIN_PASSWORD  first admin password (strong!)
   FRONTEND_URL    your site URLs, comma separated (e.g. https://yourdomain.com,https://xyz.vercel.app)
-Tables, 6 sample rewards and the first admin are created automatically on first start.
+Collections, 6 sample rewards and the first admin are created automatically on first start.
 Check https://YOUR-SERVICE.onrender.com/api/health
 
 Free Render services sleep after inactivity (first request ~30-60s). Ping /api/health every 10 min with UptimeRobot, or use a paid plan.

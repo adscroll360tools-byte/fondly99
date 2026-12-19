@@ -7,7 +7,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function api(p,o){o=o||{};var h={"Content-Type":"application/json"};if(TK&&p.indexOf("/admin/")===0)h.Authorization="Bearer "+TK;
  return fetch(API+"/api"+p,{method:o.method||"GET",headers:h,body:o.body?JSON.stringify(o.body):undefined}).then(function(r){
   return r.json().catch(function(){return{}}).then(function(j){if(!r.ok){var e=new Error(j.error||"Something went wrong");e.status=r.status;e.field=j.field;throw e}return j})},
-  function(){throw new Error("സെർവറുമായി ബന്ധപ്പെടാൻ കഴിയുന്നില്ല. വീണ്ടും ശ്രമിക്കുക.")})}
+  function(){throw new Error("Could not reach the server. Please try again.")})}
 window.addEventListener("hashchange",route);
 function route(){if(location.hash==="#admin")admin();else boot()}
 function boot(){app.innerHTML=LOGO+'<div class="card m">Loading… (the first load may take a few seconds)</div>';
@@ -15,11 +15,11 @@ function boot(){app.innerHTML=LOGO+'<div class="card m">Loading… (the first lo
 
 /* ---------- customer ---------- */
 function user(){var h=LOGO;
- if(!S.active){app.innerHTML=h+'<div class="card">ഈ കാമ്പെയ്ൻ ഇപ്പോൾ ലഭ്യമല്ല.</div>';return}
- if(S.step===1)h+='<div class="card"><h2>1. കൂപ്പൺ കോഡ്</h2><input id="cd" autofocus autocapitalize="characters" autocomplete="off" placeholder="Coupon code" value="'+esc(S.code)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s1()">Continue</button></div>';
- if(S.step===2)h+='<div class="card"><h2>2. ഫോൺ നമ്പർ</h2><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="10 digit mobile number" value="'+esc(S.phone)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s2()">Go to Spin</button></div>';
- if(S.step===3)h+='<div class="card"><h2>3. സ്പിൻ ചെയ്യൂ!</h2><div class="wh"><div class="ptr"></div><canvas id="cv" width="600" height="600"></canvas></div><div class="err">'+esc(S.err)+'</div><button class="f" id="sp" onclick="spin()">SPIN</button></div>';
- if(S.step===4){var r=S.res;h+='<div class="card win"><div class="m">നിങ്ങൾ നേടിയത്</div><div class="big">'+esc(r.title)+'</div><p>'+esc(r.main)+'</p><p class="m">'+esc(r.sub)+'</p></div>'}
+ if(!S.active){app.innerHTML=h+'<div class="card">This campaign is not available right now.</div>';return}
+ if(S.step===1)h+='<div class="card"><h2>1. Coupon code</h2><input id="cd" autofocus autocapitalize="characters" autocomplete="off" placeholder="Coupon code" value="'+esc(S.code)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s1()">Continue</button></div>';
+ if(S.step===2)h+='<div class="card"><h2>2. Phone number</h2><input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="10 digit mobile number" value="'+esc(S.phone)+'"><div class="err">'+esc(S.err)+'</div><button class="f" id="bt" onclick="s2()">Go to Spin</button></div>';
+ if(S.step===3)h+='<div class="card"><h2>3. Spin the wheel!</h2><div class="wh"><div class="ptr"></div><canvas id="cv" width="600" height="600"></canvas></div><div class="err">'+esc(S.err)+'</div><button class="f" id="sp" onclick="spin()">SPIN</button></div>';
+ if(S.step===4){var r=S.res;h+='<div class="card win"><div class="m">You won</div><div class="big">'+esc(r.title)+'</div><p>'+esc(r.main)+'</p><p class="m">'+esc(r.sub)+'</p></div>'}
  app.innerHTML=h+'<p class="m" style="text-align:center">Fondly by Foova Foods</p>';
  if(S.step===3)drawWheel($("cv"),S.wheel)}
 function drawWheel(cv,rs){var x=cv.getContext("2d"),n=rs.length||1,a=2*Math.PI/n,C=300,cols=["#592a83","#4b8f2e","#231f20","#0a6535","#7a4aa8","#c98a12"];
@@ -30,7 +30,7 @@ function drawWheel(cv,rs){var x=cv.getContext("2d"),n=rs.length||1,a=2*Math.PI/n
 function s1(){S.code=$("cd").value.trim();$("bt").disabled=true;
  api("/check",{method:"POST",body:{code:S.code}}).then(function(){S.err="";S.step=2}).catch(function(e){S.err=e.message}).then(user)}
 function s2(){var p=$("ph").value.replace(/\D/g,"");S.phone=p;
- if(!/^[6-9]\d{9}$/.test(p)){S.err="ശരിയായ 10 അക്ക നമ്പർ നൽകുക.";return user()}
+ if(!/^[6-9]\d{9}$/.test(p)){S.err="Please enter a valid 10-digit number.";return user()}
  $("bt").disabled=true;
  api("/check",{method:"POST",body:{code:S.code,phone:p}}).then(function(){S.err="";S.step=3}).catch(function(e){S.err=e.message;if(e.field==="code")S.step=1}).then(user)}
 function spin(){$("sp").disabled=true;
